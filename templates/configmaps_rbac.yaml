@@ -1,4 +1,5 @@
 {{- if .Values.st2.rbac.enabled }}
+{{- if not .Values.st2.rbac.role_configmap }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -15,7 +16,8 @@ data:
     {{- $contents | nindent 4 }}
   {{- end }}
 {{- end }}
-
+{{- end }}
+{{- if not .Values.st2.rbac.assignments_configmap }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -32,7 +34,8 @@ data:
     {{- $contents | nindent 4 }}
   {{- end }}
 {{- end }}
-
+{{- end }}
+{{- if not .Values.st2.rbac.mappings_configmap }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -47,4 +50,5 @@ data:
 {{ else }}
   {}
 {{ end }}
+{{- end }}
 {{- end }}

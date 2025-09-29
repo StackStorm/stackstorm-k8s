@@ -263,6 +263,10 @@ st2:
     enabled: false
     # Custom StackStorm RBAC roles, shipped in '/opt/stackstorm/rbac/roles/'
     # See https://docs.stackstorm.com/rbac.html#defining-roles-and-permission-grants
+    # If you want to use an existing ConfigMap, set role_configmap to the name of that ConfigMap.
+    # role_configmap: # Optional name of existing ConfigMap to mount roles from, disables creation of these role
+    # assignments_configmap: # Optional name of existing ConfigMap to mount assignments from, disables creation of these assignment files
+    # mappings_configmap: # Optional name of existing ConfigMap to mount mappings from, disables creation of these mapping files
     roles:
       # TIP: set files to an empty string to remove them (sample.yaml: "")
       sample.yaml: |
@@ -438,6 +442,9 @@ st2auth:
   ## Note that Helm templating is supported in 'mount' and 'volume'
   extra_volumes: []
     # see examples under st2actionrunner.extra_volumes
+  # Add extra initContainers to the st2auth pod(s) (primarily useful for custom init)
+  # See https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
+  extraInitContainers: []
 
 # https://docs.stackstorm.com/reference/ha.html#st2api
 # Multiple st2api process can be behind a load balancer in an active-active configuration.

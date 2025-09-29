@@ -45,6 +45,9 @@ spec:
       initContainers:
       {{- include "stackstorm-ha.init-containers-wait-for-db" . | nindent 6 }}
       {{- include "stackstorm-ha.init-containers-wait-for-mq" . | nindent 6 }}
+      {{- if .Values.st2auth.extraInitContainers }}
+      {{- toYaml .Values.st2auth.extraInitContainers | nindent 6 }}
+      {{- end }}
       # Sidecar container for generating .htpasswd with st2 username & password pair and sharing produced file with the main st2auth container
       - name: generate-htpasswd
         image: '{{ template "stackstorm-ha.imageRepository" . }}/st2auth:{{ tpl (.Values.st2auth.image.tag | default .Values.image.tag) . }}'
@@ -1732,13 +1735,25 @@ spec:
         {{- if .Values.st2.rbac.enabled }}
         - name: st2-rbac-roles-vol
           configMap:
+            {{ if .Values.st2.rbac.role_configmap }}
+            name: {{ .Values.st2.rbac.role_configmap }}
+            {{ else }}
             name: {{ .Release.Name }}-st2-rbac-roles
+            {{ end }}
         - name: st2-rbac-assignments-vol
           configMap:
+            {{ if .Values.st2.rbac.assignments_configmap }}
+            name: {{ .Values.st2.rbac.assignments_configmap }}
+            {{ else }}
             name: {{ .Release.Name }}-st2-rbac-assignments
+            {{ end }}
         - name: st2-rbac-mappings-vol
           configMap:
+            {{ if .Values.st2.rbac.mappings_configmap }}
+            name: {{ .Values.st2.rbac.mappings_configmap }}
+            {{ else }}
             name: {{ .Release.Name }}-st2-rbac-mappings
+            {{ end }}
         {{- end }}
         {{- include "stackstorm-ha.overrides-configs" . | nindent 8 }}
         - name: st2client-config-vol

@@ -68,13 +68,25 @@ spec:
         {{- include "stackstorm-ha.st2-config-volume" . | nindent 8 }}
         - name: st2-rbac-roles-vol
           configMap:
+            {{- if .Values.st2.rbac.role_configmap }}
+            name: {{ .Values.st2.rbac.role_configmap }}
+            {{- else }}
             name: {{ .Release.Name }}-st2-rbac-roles
+            {{- end }}
         - name: st2-rbac-assignments-vol
           configMap:
+            {{- if .Values.st2.rbac.assignments_configmap }}
+            name: {{ .Values.st2.rbac.assignments_configmap }}
+            {{- else }}
             name: {{ .Release.Name }}-st2-rbac-assignments
+            {{- end }}
         - name: st2-rbac-mappings-vol
           configMap:
+            {{- if .Values.st2.rbac.mappings_configmap }}
+            name: {{ .Values.st2.rbac.mappings_configmap }}
+            {{- else }}
             name: {{ .Release.Name }}-st2-rbac-mappings
+            {{- end }}
         {{- range $.Values.jobs.extra_volumes }}
         - name: {{ required "Each volume must have a 'name' in jobs.extra_volumes" .name }}
           {{- tpl (required "Each volume must have a 'volume' definition in jobs.extra_volumes" .volume | toYaml) $ | nindent 10 }}
