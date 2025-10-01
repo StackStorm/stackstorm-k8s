@@ -1035,6 +1035,8 @@ mongodb:
   enabled: true
   image:
     # StackStorm currently supports maximum MongoDB v4.4
+    # override default chart image repository due to migration to bitnilegacy repo
+    repository: bitnamilegacy/mongodb
     tag: "4.4"
   # MongoDB architecture. Allowed values: standalone or replicaset
   architecture: replicaset
@@ -1073,6 +1075,10 @@ rabbitmq:
   # Change to `false` to disable in-cluster rabbitmq deployment.
   # Specify your external [messaging] connection parameters under st2.config
   enabled: true
+  # Override default chart image repository and tag due to migration to bitnilegacy repo
+  image:
+    repository: bitnamilegacy/rabbitmq
+    tag: 3.8.9
   clustering:
     # On unclean cluster restarts forceBoot is required to cleanup Mnesia tables (see: https://github.com/helm/charts/issues/13485)
     # Use it only if you prefer availability over integrity.
@@ -1120,6 +1126,10 @@ redis:
   # Change to `false` to disable in-cluster redis deployment.
   # Specify your external [coordination] connection parameters under st2.config
   enabled: true
+  # Override default chart image repository and tag due to migration to bitnamilegacy repo
+  image:
+    repository: bitnamilegacy/redis
+    tag: 6.0.9
   # By default the cluster is enabled for the subchart.
   # We just need replica count here to ensure it is HA
   cluster:
@@ -1134,6 +1144,10 @@ redis:
     # DO NOT SET sentinel.usePassword, the tooz driver cannot connect to a password protected sentinel
     # however it can connect to a password protected redis that is being managed by sentinel
     # usePassword: false
+    # Override default chart image repository and tag due to migration to bitnamilegacy repo
+    image:
+      repository: bitnamilegacy/redis-sentinel
+      tag: 6.0.9
     # Enable or disable static sentinel IDs for each replicas
     # If disabled each sentinel will generate a random id at startup
     # If enabled, each replicas will have a constant ID on each start-up
@@ -1176,6 +1190,10 @@ dnsConfig: {}
 ## TODO: If eq st2web.service.type "LoadBalancer", set enabled to true. Any other cases?
 external-dns:
   enabled: false
+  # Override default chart image repository and tag due to migration to bitnilegacy repo
+  image:
+    repository: bitnamilegacy/external-dns
+    tag: 0.7.4
   provider: aws
   aws:
     zoneType: "public"

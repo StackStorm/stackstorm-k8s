@@ -1,6 +1,7 @@
 # Changelog
 
 ## Development
+* Added overrides for image repositories and tags for dependency charts due to bitnami migration to bitnamilegacy repository - temp workaround until a better solution is found (#433) (by @Filip Drab)
 * Updated our tests/unit to support `unittests` v0.5.1 (#414, #421) (by @jk464)
 * Migrate to kubeconform for k8s linting, as kubeval is now deprecated (#420) (by @jk464)
 * Allow clusters that do not use kubeproxy to disable presleep. (#416) (by @cognifloyd)
