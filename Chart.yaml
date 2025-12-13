@@ -37,8 +37,8 @@ dependencies:
     repository: https://raw.githubusercontent.com/bitnami/charts/archive-full-index/bitnami
     condition: mongodb.enabled
   - name: external-dns
-    version: 4.0.0
-    repository: https://raw.githubusercontent.com/bitnami/charts/archive-full-index/bitnami
+    version: 1.15.0
+    repository: https://kubernetes-sigs.github.io/external-dns/
     condition: external-dns.enabled
   - name: redis
     version: 12.3.2

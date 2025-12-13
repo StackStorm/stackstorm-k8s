@@ -1185,16 +1185,16 @@ dnsConfig: {}
 ## Creates a deployment of external-dns within the cluster to update DNS with CNAME -> ELB
 ##
 ## For values.yaml reference:
-## https://github.com/bitnami/charts/tree/master/bitnami/external-dns
+## https://github.com/kubernetes-sigs/external-dns/tree/master/charts/external-dns
 ##
 ## TODO: If eq st2web.service.type "LoadBalancer", set enabled to true. Any other cases?
 external-dns:
   enabled: false
-  # Override default chart image repository and tag due to migration to bitnilegacy repo
+  # Using official kubernetes-sigs external-dns chart
   image:
-    repository: bitnamilegacy/external-dns
-    tag: 0.7.4
+    repository: registry.k8s.io/external-dns/external-dns
+    tag: v0.15.0
   provider: aws
   aws:
-    zoneType: "public"
+    zoneType: public
   domainFilters: []
