@@ -1032,7 +1032,7 @@ jobs:
 mongodb:
   # Change to `false` to disable in-cluster mongodb deployment.
   # Specify your external [database] connection parameters under st2.config
-  enabled: true
+  enabled: false
   image:
     # StackStorm currently supports maximum MongoDB v4.4
     tag: "4.4"
@@ -1072,7 +1072,7 @@ mongodb:
 rabbitmq:
   # Change to `false` to disable in-cluster rabbitmq deployment.
   # Specify your external [messaging] connection parameters under st2.config
-  enabled: true
+  enabled: false
   clustering:
     # On unclean cluster restarts forceBoot is required to cleanup Mnesia tables (see: https://github.com/helm/charts/issues/13485)
     # Use it only if you prefer availability over integrity.
@@ -1119,7 +1119,7 @@ rabbitmq:
 redis:
   # Change to `false` to disable in-cluster redis deployment.
   # Specify your external [coordination] connection parameters under st2.config
-  enabled: true
+  enabled: false
   # By default the cluster is enabled for the subchart.
   # We just need replica count here to ensure it is HA
   cluster:
