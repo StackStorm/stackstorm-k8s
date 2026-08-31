@@ -1023,128 +1023,494 @@ jobs:
     #     - --tail
     #     - custom_pack.warn_about_upgrade
 
-##
-## MongoDB HA configuration (3rd party chart dependency)
-##
-## For values.yaml reference:
-## https://github.com/bitnami/charts/tree/master/bitnami/mongodb
-##
+# for a remote mongodb deployment, set st2.config.mongodb.host/port/user/password and disable in-cluster mongodb deployment by setting st2.mongodbCommunity.enabled to false
 mongodb:
+  enabled: false
+  authentication: false
+  host: "mongodb"
+  port: 27017
+  user: "st2-admin"
+  password: "CHANGE-ME-PLEASE"
+##
+## MongoDB Community Operator Configuration
+##
+## PREREQUISITE: MongoDB Community Operator must be installed in the cluster
+## Install CRDs: kubectl apply -f https://raw.githubusercontent.com/mongodb/mongodb-kubernetes/1.7.0/public/crds.yaml 
+## Install Operator: kubectl apply -f https://raw.githubusercontent.com/mongodb/mongodb-kubernetes/1.7.0/public/mongodb-kubernetes.yaml
+##
+## For MongoDBCommunity CRD reference:
+## https://github.com/mongodb/mongodb-kubernetes-operator/blob/master/docs/deploy-configure.md
+##
+mongodbCommunity:
   # Change to `false` to disable in-cluster mongodb deployment.
   # Specify your external [database] connection parameters under st2.config
   enabled: true
-  image:
-    # StackStorm currently supports maximum MongoDB v4.4
-    tag: "4.4"
-  # MongoDB architecture. Allowed values: standalone or replicaset
-  architecture: replicaset
+  
+  # MongoDB version
+  version: "7.0.22"
+  
+  # Number of MongoDB replicas in the replica set
+  members: 3
+  
   # Name of the replica set
-  # Ignored when mongodb.architecture=standalone
-  replicaSetName: rs0
-  # Number of MongoDB replicas to deploy.
-  # Ignored when mongodb.architecture=standalone
-  replicaCount: 3
+  
+  # Authentication configuration
+  # NOTE: The MongoDB Community Operator REQUIRES user definitions with passwords.
+  # This is a CRD requirement - users and security fields cannot be omitted.
   auth:
+    # Authentication modes - controls whether MongoDB enforces authentication
+    # modes: ["SCRAM"] - Enforce SCRAM authentication (recommended for production)
+    # modes: [] - No authentication enforcement (development only)
+    modes: ["SCRAM"]
+    
+    # Required StackStorm application user configuration
+    # Each user must have a separate Kubernetes secret containing their password
+    st2User:
+      name: "st2-admin"
+      database: "st2"
+      # REQUIRED: Name of Kubernetes secret containing this user's password
+      # Example: Create the secret before installing this chart:
+      #   kubectl create secret generic mongodb-st2-user-secret \
+      #     --from-literal=password=YOUR_SECURE_ST2_PASSWORD
+      existingSecret: "mongodb-st2-user-secret"
+      # Key in the secret containing the password (default: "password")
+      passwordSecretKey: "password"
+      roles:
+        - name: readWrite
+          db: st2
+        - name: clusterAdmin
+          db: admin
+    
+    # Required MongoDB admin user configuration
+    # Each user must have a separate Kubernetes secret containing their password
+    adminUser:
+      name: "admin"
+      database: "admin"
+      # REQUIRED: Name of Kubernetes secret containing this user's password
+      # Example: Create the secret before installing this chart:
+      #   kubectl create secret generic mongodb-admin-user-secret \
+      #     --from-literal=password=YOUR_SECURE_ADMIN_PASSWORD
+      existingSecret: "mongodb-admin-user-secret"
+      # Key in the secret containing the password (default: "password")
+      passwordSecretKey: "password"
+      roles:
+        - name: root
+          db: admin
+    
+    # Optional: Additional MongoDB users
+    # Each user must have their own separate Kubernetes secret
+    additionalUsers: []
+      # Example additional users (each with their own secret):
+      # - name: "myapp-user"
+      #   database: "myapp"
+      #   # Create secret: kubectl create secret generic mongodb-myapp-user-secret --from-literal=password=MYAPP_PASSWORD
+      #   existingSecret: "mongodb-myapp-user-secret"
+      #   passwordSecretKey: "password"
+      #   roles:
+      #     - name: readWrite
+      #       db: myapp
+      # - name: "readonly-user"
+      #   database: "st2"
+      #   # Create secret: kubectl create secret generic mongodb-readonly-user-secret --from-literal=password=READONLY_PASSWORD
+      #   existingSecret: "mongodb-readonly-user-secret"
+      #   passwordSecretKey: "password"
+      #   roles:
+      #     - name: read
+      #       db: st2
+  
+  # Persistence configuration
+  persistence:
     enabled: true
-    # NB! It's highly recommended to change ALL insecure auth defaults!
-    #
-    # Stackstorm user that services will make connections using
-    username: "st2-admin"
-    # Stackstorm user that services will make connections using
-    password: "XeL5Rxwj7F0Wt43tFZVTN7H8Sg5XDHmK"
-    # Root password for the database
-    rootPassword: "8fAzdnksdzPFUWm4a68EfY7nMhBPaa"
-    # Initial database for stackstorm
-    database: "st2"
-    # Minimal key length is 6 symbols and may only contain characters in the base64 set.
-    replicaSetKey: "82PItDpqroti5RngOA7UqbHH7c6bFUwy"
-    # Whether to enable the arbiter
-  arbiter:
+    # Storage size per MongoDB pod (data volume)
+    storage: "10Gi"
+    # Storage size for MongoDB logs volume
+    # MongoDB Community Operator requires a separate logs volume
+    logsStorage: "2Gi"
+    # Optional: specify storageClassName (uses cluster default when empty)
+    storageClassName: ""
+  
+  # Agent configuration (automation agent settings)
+  agent:
+    # Log level for the automation agent
+    logLevel: ERROR
+    # Maximum duration in hours for a single log file
+    maxLogFileDurationHours: 24
+    # Log rotation configuration
+    # Helps manage log file sizes and retention
+    logRotate:
+      # Enable log rotation (recommended for production)
+      enabled: true
+      # Rotate when log file reaches this size (in MB)
+      # Can be fractional (e.g., "0.5" for 512KB)
+      sizeThresholdMB: "1000"
+      # Rotate log files every N hours
+      timeThresholdHrs: 24
+      # Maximum number of log files to keep (total)
+      # Older files beyond this limit are deleted
+      numTotal: 10
+      # Number of recent log files to keep uncompressed
+      # Older files are compressed to save space
+      numUncompressed: 3
+      # Maximum percentage of disk space logs can consume
+      # Helps prevent logs from filling the disk
+      percentOfDiskspace: "90.0"
+  
+  # TLS configuration (disabled by default)
+  tls:
     enabled: false
+    # When enabled, you must provide these secrets containing TLS certificates:
+    # certificateKeySecretRef: mongodb-tls-cert
+    # caCertificateSecretRef: mongodb-tls-ca
+    # See: https://github.com/mongodb/mongodb-kubernetes-operator/blob/master/docs/deploy-configure.md#tls-configuration
+  
+  # Resource requests and limits for MongoDB pods
   resources: {}
+    # limits:
+    #   cpu: 2000m
+    #   memory: 2Gi
+    # requests:
+    #   cpu: 1000m
+    #   memory: 2Gi
+  
+  # Pod placement controls
+  affinity: {}
+  nodeSelector: {}
+  tolerations: []
 
 ##
-## RabbitMQ configuration (3rd party chart dependency)
+## RabbitMQ configuration (using RabbitMQ Cluster Operator)
 ##
-## For values.yaml reference:
-## https://github.com/bitnami/charts/tree/master/bitnami/rabbitmq
+## PREREQUISITE: RabbitMQ Cluster Operator must be installed in the cluster
+## Install with: kubectl apply -f https://github.com/rabbitmq/cluster-operator/releases/latest/download/cluster-operator.yml
+##
+## For RabbitmqCluster spec reference:
+## https://www.rabbitmq.com/kubernetes/operator/using-operator.html
 ##
 rabbitmq:
   # Change to `false` to disable in-cluster rabbitmq deployment.
   # Specify your external [messaging] connection parameters under st2.config
   enabled: true
-  clustering:
-    # On unclean cluster restarts forceBoot is required to cleanup Mnesia tables (see: https://github.com/helm/charts/issues/13485)
-    # Use it only if you prefer availability over integrity.
-    forceBoot: true
-  # Authentication Details
+  
+  # Number of RabbitMQ nodes in the cluster (replicas)
+  replicas: 3
+  
+  # Authentication configuration (REQUIRED when rabbitmq.enabled is true)
+  # You must provide either:
+  #   1. rabbitmq.auth.existingSecret (Kubernetes secret), OR
+  #   2. rabbitmq.secretBackend.vault.enabled (Vault integration)
+  # 
+  # The secret must contain four keys: username, password, default_user.conf, erlangCookie
+  # 
+  # Example: Create the secret before installing this chart:
+  #   kubectl create secret generic rabbitmq-credentials \
+  #     --from-literal=username=st2-rabbitmq \
+  #     --from-literal=password=YOUR_SECURE_PASSWORD \
+  #     --from-literal=default_user.conf="default_user = st2-rabbitmq
+  # default_pass = YOUR_SECURE_PASSWORD" \
+  #     --from-literal=erlangCookie=$(openssl rand -base64 32)
+  #
+  # Or using a YAML file:
+  #   apiVersion: v1
+  #   kind: Secret
+  #   metadata:
+  #     name: rabbitmq-credentials
+  #   type: Opaque
+  #   stringData:
+  #     username: st2-rabbitmq
+  #     password: YOUR_SECURE_PASSWORD
+  #     default_user.conf: |
+  #       default_user = st2-rabbitmq
+  #       default_pass = YOUR_SECURE_PASSWORD
+  #     erlangCookie: YOUR_ERLANG_COOKIE_HERE
+  #
+  # The erlangCookie should be an alphanumeric string, typically 20-40 characters.
+  # Generate a secure erlangCookie with: openssl rand -base64 32
+  #
+  # IMPORTANT: The RabbitMQ operator requires the default_user.conf key for authentication.
+  # StackStorm uses the username and password keys to connect to RabbitMQ.
+  #
+  # ============================================================================
+  # CRITICAL TIMING REQUIREMENT: CREATE SECRET BEFORE DEPLOYING RABBITMQ
+  # ============================================================================
+  #
+  # The RabbitMQ Cluster Operator only processes the default_user.conf file during
+  # the INITIAL database creation when the cluster is first deployed. If you create
+  # the credentials secret AFTER RabbitMQ has already been deployed, the operator
+  # will NOT create your specified user, and authentication will fail.
+  #
+  # WHY THIS HAPPENS:
+  # -----------------
+  # 1. The operator mounts the secret to /etc/rabbitmq/conf.d/11-default_user.conf
+  # 2. RabbitMQ only reads this file during initial database initialization
+  # 3. Once the database exists, RabbitMQ ignores changes to default_user.conf
+  # 4. If no secret exists at deployment time, RabbitMQ creates a random user
+  #    (e.g., "default_user_SMlHtAb1pNld-CNSmuQ") with a random password
+  # 5. Creating the secret later does NOT update or create users in the existing database
+  #
+  # SYMPTOMS OF LATE SECRET CREATION:
+  # ----------------------------------
+  # - StackStorm pods fail to connect to RabbitMQ with authentication errors
+  # - RabbitMQ logs show: "PLAIN login refused: user 'st2-rabbitmq' - invalid credentials"
+  # - The user specified in your secret does not exist in RabbitMQ
+  # - A random "default_user_*" user exists instead
+  #
+  # HOW TO FIX IF SECRET WAS CREATED LATE:
+  # ---------------------------------------
+  #
+  # Option 1: Manual User Creation (Recommended for existing deployments)
+  # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  # If you already have data in RabbitMQ and want to preserve it, manually create
+  # the user with the credentials from your secret:
+  #
+  # 1. Get the credentials from your secret:
+  #    USERNAME=$(kubectl get secret rabbitmq-credentials -o jsonpath='{.data.username}' | base64 -d)
+  #    PASSWORD=$(kubectl get secret rabbitmq-credentials -o jsonpath='{.data.password}' | base64 -d)
+  #
+  # 2. Exec into a RabbitMQ pod:
+  #    kubectl exec -it <rabbitmq-pod-name> -- bash
+  #
+  # 3. Create the user and set permissions:
+  #    rabbitmqctl add_user "$USERNAME" "$PASSWORD"
+  #    rabbitmqctl set_user_tags "$USERNAME" administrator
+  #    rabbitmqctl set_permissions -p / "$USERNAME" ".*" ".*" ".*"
+  #
+  # 4. Verify the user was created:
+  #    rabbitmqctl list_users
+  #
+  # 5. Restart StackStorm pods to reconnect with the new credentials:
+  #    kubectl rollout restart deployment -l app.kubernetes.io/component=stackstorm
+  #
+  # Option 2: Fresh Deployment (For new installations or when data can be lost)
+  # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  # If you don't need to preserve existing RabbitMQ data, perform a clean deployment:
+  #
+  # 1. Delete the RabbitMQ cluster:
+  #    kubectl delete rabbitmqcluster <cluster-name>
+  #
+  # 2. Delete the PersistentVolumeClaims to remove old data:
+  #    kubectl delete pvc -l app.kubernetes.io/name=<cluster-name>
+  #
+  # 3. Ensure your credentials secret exists:
+  #    kubectl get secret rabbitmq-credentials
+  #
+  # 4. Redeploy the Helm chart:
+  #    helm upgrade --install <release-name> <chart> -f values.yaml
+  #
+  # PREVENTION:
+  # -----------
+  # Always create the RabbitMQ credentials secret BEFORE deploying this Helm chart
+  # or before enabling rabbitmq.enabled=true. This ensures the operator can properly
+  # initialize the database with your specified credentials during first startup.
+  #
+  # ============================================================================
   auth:
-    username: admin
-    # TODO: Use default random 10 character password, but need to fetch this string for use by downstream services
-    password: 9jS+w1u07NbHtZke1m+jW4Cj
-    # Up to 255 character string, should be fixed so that re-deploying the chart does not fail (see: https://github.com/helm/charts/issues/12371)
-    # NB! It's highly recommended to change the default insecure rabbitmqErlangCookie value!
-    erlangCookie: 8MrqQdCQ6AQ8U3MacSubHE5RqkSfvNaRHzvxuFcG
-  # RabbitMQ Memory high watermark. See: http://www.rabbitmq.com/memory.html
-  # Default values might not be enough for StackStorm deployment to work properly. We recommend to adjust these settings for you needs as well as enable Pod memory limits via "resources".
-  #rabbitmqMemoryHighWatermark: 512MB
-  #rabbitmqMemoryHighWatermarkType: absolute
+    existingSecret: ""  # e.g., "rabbitmq-credentials" (REQUIRED unless using Vault)
+  # Persistence configuration
   persistence:
     enabled: true
-  # Enable Queue Mirroring between nodes
-  # See https://www.rabbitmq.com/ha.html
-  # This code block is commented out waiting for
-  # https://github.com/bitnami/charts/issues/4635
-  loadDefinition:
-    enabled: true
-    existingSecret: "{{ .Release.Name }}-rabbitmq-definitions"
-  extraConfiguration: |
-    load_definitions = /app/rabbitmq-definitions.json
-  # We recommend to set the memory limit for RabbitMQ-HA Pods in production deployments.
-  # Make sure to also change the rabbitmqMemoryHighWatermark following the formula:
-  # rabbitmqMemoryHighWatermark = 0.4 * resources.limits.memory
+    # Storage size per RabbitMQ pod
+    storage: "10Gi"
+    # Optional: specify storageClassName
+    # storageClassName: ""
+    # Alternative to persistent storage: use emptyDir (ephemeral storage)
+    # When emptyDir is defined, it takes precedence over persistent storage
+    emptyDir: {}
+      # medium: ""  # "" (default) or "Memory" for tmpfs
+      # sizeLimit: ""  # e.g., "1Gi"
+  
+  # Optional: Override RabbitMQ docker image
+  # image: rabbitmq:3.13-management
+  
+  # Optional: Image pull secrets for private registries
+  imagePullSecrets: []
+    # - name: my-registry-secret
+  
+  # Resource requests and limits for RabbitMQ pods
+  # We recommend setting memory limits in production deployments
   resources: {}
-  # number of replicas in the rabbit cluster
-  replicaCount: 3
-  # As RabbitMQ enabled prometheus operator monitoring by default, disable it for non-prometheus users
-  metrics:
+    # limits:
+    #   cpu: 2000m
+    #   memory: 2Gi
+    # requests:
+    #   cpu: 1000m
+    #   memory: 2Gi
+  
+  # Service configuration
+  service:
+    port: 5672
+    type: ClusterIP
+    annotations: {}
+    # IP family policy for dual-stack support
+    # Options: "SingleStack", "PreferDualStack", "RequireDualStack"
+    ipFamilyPolicy: ""
+    # Additional labels for the service
+    labels: {}
+  
+  # RabbitMQ configuration files
+  # Additional RabbitMQ configuration (rabbitmq.conf format)
+  # See: https://www.rabbitmq.com/configure.html
+  additionalConfig: |
+    # Enable queue mirroring for HA
+    # cluster_partition_handling = autoheal
+  
+  # Advanced RabbitMQ configuration (advanced.config format)
+  # See: https://www.rabbitmq.com/configure.html#advanced-config-file
+  advancedConfig: ""
+  
+  # Environment variable configuration (rabbitmq-env.conf format)
+  # See: https://www.rabbitmq.com/configure.html#customise-environment
+  envConfig: ""
+  
+  # Erlang inet configuration (erl_inetrc format)
+  # See: https://www.erlang.org/doc/apps/erts/inet_cfg.html
+  erlangInetConfig: ""
+  
+  # Additional RabbitMQ plugins to enable
+  # Default plugins (rabbitmq_management, rabbitmq_prometheus, rabbitmq_peer_discovery_k8s) are always enabled
+  additionalPlugins: []
+    # - rabbitmq_shovel
+    # - rabbitmq_federation
+  
+  # TLS configuration
+  tls:
     enabled: false
+    # Name of secret containing tls.crt and tls.key
+    secretName: ""
+    # Name of secret containing ca.crt (optional)
+    caSecretName: ""
+    # Disable non-TLS listeners when TLS is enabled
+    disableNonTLSListeners: false
+  
+  # Secret backend configuration
+  # By default, uses externalSecret (Kubernetes secret)
+  # Alternatively, can use Vault for credential management
+  secretBackend:
+    # Vault configuration (alternative to externalSecret)
+    vault:
+      enabled: false
+      # Vault role for RabbitMQ
+      role: ""
+      # Annotations for Vault agent
+      annotations: {}
+      # Path to default user credentials in Vault
+      defaultUserPath: ""
+      # Image for default user updater sidecar
+      defaultUserUpdaterImage: ""
+      # TLS configuration for Vault
+      tls: {}
+  
+  # Override configurations for advanced customization
+  # These allow fine-grained control over the generated resources
+  override: {}
+    # Override service configuration
+    #service: {}
+      # spec:
+      #   type: LoadBalancer
+      #   ports:
+      #     - name: additional-port
+      #       port: 15672
+    # Override statefulSet configuration
+    #statefulSet:
+    #  spec:
+    #    template:
+    #      spec:
+    #        # nodeSelector should be defined here for proper CRD structure
+    #        nodeSelector: {}
+  
+  # Lifecycle settings
+  # Grace period for pod termination (default: 604800 = 7 days)
+  terminationGracePeriodSeconds: 604800
+  # Delay before starting RabbitMQ (default: 30 seconds)
+  delayStartSeconds: 30
+  
+  # Automatically enable all feature flags on startup
+  autoEnableAllFeatureFlags: false
+  
+  # Skip post-deployment steps performed by the operator
+  skipPostDeploySteps: false
+  
+  # Pod placement controls
+  # NOTE: nodeSelector is deprecated at this level. Use override.statefulSet.spec.template.spec.nodeSelector instead
+  affinity: {}
+  nodeSelector: {}
+  tolerations: []
 
 ##
-## Redis HA configuration (3rd party chart dependency)
+## Valkey Configuration (using Valkey Helm Chart)
 ##
-## For values.yaml reference:
-## https://github.com/bitnami/charts/tree/master/bitnami/redis
+## For Valkey chart reference:
+## https://github.com/valkey-io/valkey-helm
 ##
-redis:
-  # Change to `false` to disable in-cluster redis deployment.
+valkey:
+  # Change to `false` to disable in-cluster valkey deployment.
   # Specify your external [coordination] connection parameters under st2.config
   enabled: true
-  # By default the cluster is enabled for the subchart.
-  # We just need replica count here to ensure it is HA
-  cluster:
-    slaveCount: 3
-  # Sentinel settings. Sentinel is enabled for better resiliency.
-  # This is highly recommended as per tooz library documentation.
-  # Hence, the chart requires the setting.
-  # https://docs.openstack.org/tooz/latest/user/drivers.html#redis
-  # https://github.com/bitnami/charts/tree/master/bitnami/redis#master-slave-with-sentinel
-  sentinel:
+  
+  # Valkey image configuration
+  image:
+    registry: "docker.io"
+    repository: valkey/valkey
+    tag: ""  # Uses chart's appVersion by default
+    pullPolicy: IfNotPresent
+  
+  # Authentication configuration
+  auth:
     enabled: true
-    # DO NOT SET sentinel.usePassword, the tooz driver cannot connect to a password protected sentinel
-    # however it can connect to a password protected redis that is being managed by sentinel
-    # usePassword: false
-    # Enable or disable static sentinel IDs for each replicas
-    # If disabled each sentinel will generate a random id at startup
-    # If enabled, each replicas will have a constant ID on each start-up
-    staticID: true
-  # if redis.usePassword is true, you can set the password here
-  # password: mysupersecretpassword
-  networkPolicy:
-    enabled: false
-  usePassword: false
-  metrics:
-    enabled: false
+    # IMPORTANT: Credentials should be stored in a Kubernetes secret, not in values.yaml
+    # Create the secret before installing this chart:
+    #
+    # Example using kubectl:
+    #   kubectl create secret generic valkey-credentials \
+    #     --from-literal=default-password=YOUR_SECURE_PASSWORD
+    #
+    # Name of existing Kubernetes secret containing Valkey credentials
+    usersExistingSecret: ""  # e.g., "valkey-credentials"
+    
+    # ACL users configuration
+    # The 'default' user must be defined when auth is enabled
+    aclUsers:
+      default:
+        permissions: "~* &* +@all"
+        password: ""  # Set this or use usersExistingSecret
+        # passwordKey: "default-password"  # Key in usersExistingSecret
+  
+  # Replica configuration for HA coordination backend
+  replica:
+    enabled: true
+    # Number of replica instances (total pods = replicas + 1 master)
+    replicas: 2
+    # Username for replicas to authenticate to master
+    replicationUser: "default"
+    # Persistence configuration (required for replicas)
+    persistence:
+      size: "10Gi"
+      storageClass: ""  # Uses cluster default if empty
+      accessModes:
+        - ReadWriteOnce
+    # Read service configuration
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 6379
+  
+  # Service configuration
+  service:
+    type: ClusterIP
+    port: 6379
+  
+  # Resource requests and limits
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "500m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+  
+  # Pod placement controls
+  affinity: {}
+  nodeSelector: {}
+  tolerations: []
 
 ##
 ## Settings to be applied to all stackstorm-ha pods

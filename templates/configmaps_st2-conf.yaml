@@ -15,25 +15,25 @@ data:
     [system_user]
     user = {{ .Values.st2.system_user.user }}
     ssh_key_file = {{ tpl .Values.st2.system_user.ssh_key_file . }}
-    {{- if index .Values "redis" "enabled" }}
-    [coordination]
-    url = redis://{{ template "stackstorm-ha.redis-password" $ }}{{ template "stackstorm-ha.redis-nodes" $ }}
-    {{- end }}
-    {{- if index .Values "rabbitmq" "enabled" }}
-    [messaging]
-    url = amqp://{{ required "rabbitmq.auth.username is required!" (index .Values "rabbitmq" "auth" "username") }}:{{ required "rabbitmq.auth.password is required!" (index .Values "rabbitmq" "auth" "password") }}@{{ .Release.Name }}-rabbitmq:5672{{ required "rabbitmq.ingress.path is required!" (index .Values "rabbitmq" "ingress" "path") }}
-    {{- end }}
     {{- if index .Values "mongodb" "enabled" }}
     [database]
     {{- if index .Values "mongodb" "auth" "enabled" }}
-    host = mongodb://{{ template "stackstorm-ha.mongodb-nodes" $ }}/{{ required "mongodb.auth.database is required!" (index .Values "mongodb" "auth" "database") }}?authSource={{ required "mongodb.auth.database is required!" (index .Values "mongodb" "auth" "database") }}&replicaSet={{ index .Values "mongodb" "replicaSetName" }}
-    username = {{ required "mongodb.auth.username is required!" (index .Values "mongodb" "auth" "username") }}
+    host = mongodb://{{ template "stackstorm-ha.mongodb-nodes" $ }}/{{ required "mongodb.auth.database is required!" (index .Values "mongodb" "auth" "database") }}?authSource={{ required "mongodb.auth.database is required!" (index .Values "mongodb" "auth" "database") }}&replicaSet={{ .Release.Name }}-mongodb
+    username = {{ required "mongodb.auth.username is required!" (index .Values "mongodb.auth.username") }}
     password = {{ required "mongodb.auth.password is required!" (index .Values "mongodb" "auth" "password") }}
     db_name = {{ required "mongodb.auth.database is required!" (index .Values "mongodb" "auth" "database") }}
     {{- else }}
-    host = mongodb://{{ template "stackstorm-ha.mongodb-nodes" $ }}/?replicaSet={{ index .Values "mongodb" "replicaSetName" }}
+    host = mongodb://{{ template "stackstorm-ha.mongodb-nodes" $ }}/?replicaSet={{ .Release.Name }}-mongodb
     {{- end }}
     port = {{ index .Values "mongodb" "service" "port" }}
+    {{- end }}
+    {{- if and .Values.rabbitmq.enabled (not (index .Values "rabbitmq" "auth" "existingSecret")) }}
+    [messaging]
+    url = amqp://guest:guest@{{ .Release.Name }}-rabbitmq:5672/
+    {{- end }}
+    {{- if and .Values.valkey.enabled (not .Values.valkey.auth.usersExistingSecret) }}
+    [coordination]
+    url = redis://{{ .Release.Name }}-valkey.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:6379
     {{- end }}
     {{- if ne "disable" (default "" .Values.st2.datastore_crypto_key) }}
     [keyvalue]

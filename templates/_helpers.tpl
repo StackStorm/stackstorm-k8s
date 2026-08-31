@@ -115,6 +115,14 @@ Usage: "{{ include "stackstorm-ha.nested" (list . "mongodb" "mongodb.fullname") 
 Generate comma-separated list of nodes for MongoDB-HA connection string, based on number of replicas and service name
 */}}
 {{- define "stackstorm-ha.mongodb-nodes" -}}
+{{- if index .Values "mongodbCommunity" "enabled" }}
+{{- $replicas := (int (index .Values "mongodbCommunity" "members")) }}
+{{- $mongo_name := print .Release.Name "-mongodb" }}
+{{- range $index0 := until $replicas -}}
+  {{- $index1 := $index0 | add1 -}}
+  {{- $mongo_name }}-{{ $index0 }}.{{ $mongo_name }}-svc.{{ $.Release.Namespace }}.svc.{{ $.Values.clusterDomain }}{{ if ne $index1 $replicas }},{{ end }}
+{{- end -}}
+{{- else if index .Values "mongodb" "enabled" }}
 {{- $replicas := (int (index .Values "mongodb" "replicaCount")) }}
 {{- $architecture := (index .Values "mongodb" "architecture" ) }}
 {{- $mongo_fullname := include "stackstorm-ha.nested" (list $ "mongodb" "mongodb.fullname") }}
@@ -127,31 +135,23 @@ Generate comma-separated list of nodes for MongoDB-HA connection string, based o
   {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
 
 {{/*
-Generate list of nodes for Redis with Sentinel connection string, based on number of replicas and service name
+Generate connection string for Valkey cluster
 */}}
-{{- define "stackstorm-ha.redis-nodes" -}}
-{{- if not .Values.redis.sentinel.enabled }}
-{{- fail "value for redis.sentinel.enabled MUST be true" }}
+{{- define "stackstorm-ha.valkey-connection" -}}
+{{- if .Values.valkey.enabled }}
+{{- $valkeyName := print .Release.Name "-valkey" }}
+{{- $password := "" }}
+{{- if .Values.valkey.auth.existingSecret }}
+{{- $secret := lookup "v1" "Secret" .Release.Namespace .Values.valkey.auth.existingSecret }}
+{{- if $secret }}
+{{- $password = index $secret.data .Values.valkey.auth.passwordKey | b64dec }}
 {{- end }}
-{{- $replicas := (int (index .Values "redis" "cluster" "slaveCount")) }}
-{{- $master_name := (index .Values "redis" "sentinel" "masterSet") }}
-{{- $sentinel_port := (index .Values "redis" "sentinel" "port") }}
-{{- range $index0 := until $replicas -}}
-  {{- if eq $index0 0 -}}
-    {{ $.Release.Name }}-redis-node-{{ $index0 }}.{{ $.Release.Name }}-redis-headless.{{ $.Release.Namespace }}.svc.{{ $.Values.clusterDomain }}:{{ $sentinel_port }}?sentinel={{ $master_name }}
-  {{- else -}}
-    &sentinel_fallback={{ $.Release.Name }}-redis-node-{{ $index0 }}.{{ $.Release.Name }}-redis-headless.{{ $.Release.Namespace }}.svc.{{ $.Values.clusterDomain }}:{{ $sentinel_port }}
-  {{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "stackstorm-ha.redis-password" -}}
-{{- if not .Values.redis.sentinel.enabled }}
-{{- fail "value for redis.sentinel.enabled MUST be true" }}
 {{- end }}
-{{- if not (empty .Values.redis.password)}}:{{ .Values.redis.password }}@{{- end }}
+{{- if $password }}:{{ $password }}@{{ end }}{{ $valkeyName }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:6379
+{{- end }}
 {{- end -}}
 
 {{/*
@@ -164,6 +164,21 @@ Reduce duplication of the st2.*.conf volume details
 - name: st2-config-vol
   mountPath: /etc/st2/st2.user.conf
   subPath: st2.user.conf
+{{- if and .Values.mongodbCommunity.enabled (index .Values "mongodbCommunity" "auth" "st2User" "existingSecret") }}
+- name: st2-mongodb-config-vol
+  mountPath: /etc/st2/st2.mongodb.conf
+  subPath: st2.secrets.conf
+{{- end }}
+{{- if and .Values.rabbitmq.enabled (index .Values "rabbitmq" "auth" "existingSecret") }}
+- name: st2-rabbitmq-config-vol
+  mountPath: /etc/st2/st2.rabbitmq.conf
+  subPath: st2.rabbitmq.conf
+{{- end }}
+{{- if and .Values.valkey.enabled .Values.valkey.auth.enabled .Values.valkey.auth.usersExistingSecret }}
+- name: st2-valkey-config-vol
+  mountPath: /etc/st2/st2.valkey.conf
+  subPath: st2.valkey.conf
+{{- end }}
 {{- if $.Values.st2.existingConfigSecret }}
 - name: st2-config-secrets-vol
   mountPath: /etc/st2/st2.secrets.conf
@@ -174,6 +189,21 @@ Reduce duplication of the st2.*.conf volume details
 - name: st2-config-vol
   configMap:
     name: {{ $.Release.Name }}-st2-config
+{{- if and .Values.mongodbCommunity.enabled (index .Values "mongodbCommunity" "auth" "st2User" "existingSecret") }}
+- name: st2-mongodb-config-vol
+  secret:
+    secretName: {{ $.Release.Name }}-st2-mongodb-config
+{{- end }}
+{{- if and .Values.rabbitmq.enabled (index .Values "rabbitmq" "auth" "existingSecret") }}
+- name: st2-rabbitmq-config-vol
+  secret:
+    secretName: {{ $.Release.Name }}-st2-rabbitmq-config
+{{- end }}
+{{- if and .Values.valkey.enabled .Values.valkey.auth.enabled .Values.valkey.auth.usersExistingSecret }}
+- name: st2-valkey-config-vol
+  secret:
+    secretName: {{ $.Release.Name }}-st2-valkey-config
+{{- end }}
 {{- if $.Values.st2.existingConfigSecret }}
 - name: st2-config-secrets-vol
   secret:
@@ -187,18 +217,43 @@ Reduce duplication of the st2.*.conf volume details
   {{- end }}
 {{- end -}}
 
-# Override CMD CLI parameters passed to the startup of all pods to add support for /etc/st2/st2.secrets.conf
+# Override CMD CLI parameters passed to the startup of all pods to add support for backend credential config files
 {{- define "stackstorm-ha.st2-config-file-parameters" -}}
 - --config-file=/etc/st2/st2.conf
 - --config-file=/etc/st2/st2.docker.conf
 - --config-file=/etc/st2/st2.user.conf
+{{- if and .Values.mongodbCommunity.enabled (index .Values "mongodbCommunity" "auth" "st2User" "existingSecret") }}
+- --config-file=/etc/st2/st2.mongodb.conf
+{{- end }}
+{{- if and .Values.rabbitmq.enabled (index .Values "rabbitmq" "auth" "existingSecret") }}
+- --config-file=/etc/st2/st2.rabbitmq.conf
+{{- end }}
+{{- if and .Values.valkey.enabled .Values.valkey.auth.enabled .Values.valkey.auth.usersExistingSecret }}
+- --config-file=/etc/st2/st2.valkey.conf
+{{- end }}
 {{- if $.Values.st2.existingConfigSecret }}
 - --config-file=/etc/st2/st2.secrets.conf
 {{- end }}
 {{- end -}}
 
 {{- define "stackstorm-ha.init-containers-wait-for-db" -}}
-{{- if index .Values "mongodb" "enabled" }}
+{{- if index .Values "mongodbCommunity" "enabled" }}
+- name: wait-for-db
+  image: {{ template "stackstorm-ha.utilityImage" . }}
+  imagePullPolicy: {{ .Values.image.pullPolicy }}
+  command:
+    - 'sh'
+    - '-c'
+    - >
+      until nc -z -w 2 {{ $.Release.Name }}-mongodb-svc 27017 && echo mongodb ok;
+        do
+          echo 'Waiting for MongoDB Connection...'
+          sleep 2;
+      done
+  {{- with .Values.securityContext }}
+  securityContext: {{- toYaml . | nindent 8 }}
+  {{- end }}
+{{- else if index .Values "mongodb" "enabled" }}
 {{- $mongodb_port := (int (index .Values "mongodb" "service" "port")) }}
 - name: wait-for-db
   image: {{ template "stackstorm-ha.utilityImage" . }}

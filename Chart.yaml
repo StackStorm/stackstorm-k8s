@@ -1,12 +1,18 @@
 apiVersion: v2
 # StackStorm version which refers to Docker images tag
-appVersion: "3.8"
+appVersion: "3.9"
 name: stackstorm-ha
-version: 1.1.0
-description: StackStorm K8s Helm Chart, optimized for running StackStorm in HA environment.
+version: 1.1.6
+description: >-
+  StackStorm K8s Helm Chart, optimized for running StackStorm in HA environment.
+  This Helm chart is a fully installable app that codifies StackStorm cluster
+  deployment optimized for HA and K8s environment. MongoDB-HA is deployed using
+  the MongoDB Community Operator (must be pre-installed), val-key operator, and
+  rabbitmq operator. For configuration details please check default values.yaml
+  and README.
 home: https://stackstorm.com/
 icon: https://landscape.cncf.io/logos/stack-storm.svg
-source:
+sources:
   - https://github.com/stackstorm/stackstorm-k8s
 keywords:
   - st2
@@ -23,24 +29,12 @@ maintainers:
   - name: The StackStorm Authors
     email: info@stackstorm.com
     url: https://github.com/StackStorm
-details:
-  This Helm chart is a fully installable app that codifies StackStorm cluster deployment optimized for HA and K8s environment.
-  RabbitMQ-HA, MongoDB-HA clusters and Redis coordination backend st2 relies on will be deployed as 3rd party chart dependencies.
-  For configuration details please check default values.yaml and README.
 dependencies:
-  - name: rabbitmq
-    version: 8.0.2
-    repository: https://raw.githubusercontent.com/bitnami/charts/archive-full-index/bitnami
-    condition: rabbitmq.enabled
-  - name: mongodb
-    version: 10.0.1
-    repository: https://raw.githubusercontent.com/bitnami/charts/archive-full-index/bitnami
-    condition: mongodb.enabled
   - name: external-dns
-    version: 4.0.0
-    repository: https://raw.githubusercontent.com/bitnami/charts/archive-full-index/bitnami
+    version: "*"
+    repository: alias:bitnami-mirror
     condition: external-dns.enabled
-  - name: redis
-    version: 12.3.2
-    repository: https://raw.githubusercontent.com/bitnami/charts/archive-full-index/bitnami
-    condition: redis.enabled
+  - name: valkey
+    version: 0.9.3
+    repository: alias:valkey-mirror
+    condition: valkey.enabled
